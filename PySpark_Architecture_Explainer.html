@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How PySpark Works · ShopSphere</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;700;800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#070f1e;--panel:#0d1a31;--panel2:#12234a;--line:#1f3358;--ink:#e9eef8;--muted:#9fb1cf;--gold:#f5c242;--gold2:#ffdc7a;--py:#5ea6ff;--mint:#4fd6b2;--red:#ff6b6b;--silver:#d6deec;--bronze:#d08a4c}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:radial-gradient(1100px 600px at 85% -10%,#173067aa,transparent 70%),radial-gradient(900px 500px at -10% 40%,#10224a88,transparent 70%),var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+h1,h2,h3,h4{font-family:Manrope,Inter,sans-serif;letter-spacing:-.015em;margin:0;line-height:1.2}
+code,pre,.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+a{color:var(--gold)}
+.wrap{max-width:1220px;margin:0 auto;padding:0 28px}
+nav{position:sticky;top:0;z-index:20;background:#070f1ecc;backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:22px;height:60px}
+.brand{font:800 17px Manrope;display:flex;align-items:center;gap:10px;margin-right:auto}
+.brand i{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,var(--gold),#c98a12);display:inline-block;box-shadow:0 0 18px #f5c24266}
+nav a{color:var(--muted);text-decoration:none;font-size:14px;font-weight:500}
+nav a:hover,nav a.on{color:var(--gold)}
+section{padding:90px 0 40px}
+.eyebrow{color:var(--gold);font:700 12.5px Inter;letter-spacing:.16em;text-transform:uppercase;margin-bottom:12px;display:flex;align-items:center;gap:10px}
+.eyebrow:before{content:"";width:26px;height:2px;background:var(--gold)}
+h2{font-size:clamp(30px,3.6vw,44px);max-width:900px}
+.lead{color:var(--muted);font-size:18px;max-width:820px;margin:16px 0 34px}
+.gold{color:var(--gold)}.py{color:var(--py)}.mint{color:var(--mint)}.red{color:var(--red)}
+.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:16px;padding:22px}
+.grid{display:grid;gap:18px}
+.g2{grid-template-columns:repeat(2,1fr)}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}.g6{grid-template-columns:repeat(6,1fr)}
+@media(max-width:900px){.g2,.g3,.g4{grid-template-columns:1fr}.g6{grid-template-columns:repeat(2,1fr)}nav a{display:none}}
+.card h3{font-size:19px;margin-bottom:8px}
+.card p{margin:0;color:var(--muted);font-size:15px}
+.ic{width:40px;height:40px;border-radius:11px;display:grid;place-items:center;font:800 15px Manrope;margin-bottom:14px;background:#f5c2421a;color:var(--gold);border:1px solid #f5c24244}
+.reveal{opacity:0;transform:translateY(24px);transition:opacity .8s ease,transform .8s ease}
+.reveal.in{opacity:1;transform:none}
+.stage{background:radial-gradient(800px 400px at 50% 40%,#132a57,#0a1630 70%);border:1px solid var(--line);border-radius:20px;overflow:hidden;position:relative}
+.stage svg{display:block;width:100%;height:auto}
+/* hero */
+.hero{padding:70px 0 30px}
+.hero .wrap{display:grid;grid-template-columns:1.1fr .9fr;gap:30px;align-items:center}
+@media(max-width:900px){.hero .wrap{grid-template-columns:1fr}}
+.hero h1{font-size:clamp(38px,5vw,64px);font-weight:800}
+.hero h1 span{background:linear-gradient(90deg,var(--gold),var(--gold2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero p{color:var(--muted);font-size:19px;max-width:600px}
+.pills{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+.pill{border:1px solid var(--line);background:#0e1c38;border-radius:999px;padding:8px 15px;font-size:14px;color:var(--ink);text-decoration:none}
+.pill b{color:var(--gold)}
+#heroSvg .float{animation:float 6s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-8px)}}
+/* arch */
+.ctrl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 18px;border-top:1px solid var(--line);background:#0a1530}
+.btn{background:#13244a;color:var(--ink);border:1px solid #2a4170;border-radius:10px;padding:9px 16px;font:600 14px Inter;cursor:pointer;transition:.2s}
+.btn:hover{border-color:var(--gold);color:var(--gold)}
+.btn.primary{background:var(--gold);color:#121a2c;border-color:var(--gold)}
+.btn.primary:hover{background:var(--gold2);color:#121a2c}
+.dots{display:flex;gap:7px;margin-left:auto;flex-wrap:wrap}
+.dots button{width:30px;height:30px;border-radius:50%;border:1px solid #2a4170;background:#0e1c38;color:var(--muted);font:700 12px Inter;cursor:pointer;transition:.25s}
+.dots button.on{background:var(--gold);color:#121a2c;border-color:var(--gold);box-shadow:0 0 14px #f5c24288}
+.dots button.done{border-color:var(--gold);color:var(--gold)}
+.explain{display:grid;grid-template-columns:1fr 1fr;gap:0;border-top:1px solid var(--line)}
+@media(max-width:900px){.explain{grid-template-columns:1fr}}
+.explain .txt{padding:24px 26px;min-height:210px}
+.explain .txt .n{font:700 12.5px Inter;color:var(--gold);letter-spacing:.14em;text-transform:uppercase}
+.explain .txt h3{font-size:24px;margin:6px 0 10px}
+.explain .txt p{color:var(--muted);margin:0 0 10px}
+.explain .txt .extra{font-size:13.5px;background:#0a1530;border:1px solid var(--line);border-radius:10px;padding:10px 12px;color:#c9d6ec}
+.codebox{background:#060d1b;border-left:1px solid var(--line);padding:18px 0;font-size:13.5px;overflow:auto}
+.codebox .hd{padding:0 18px 10px;color:var(--muted);font:600 12px Inter;letter-spacing:.12em;text-transform:uppercase}
+.codebox .ln{display:block;padding:3px 18px 3px 14px;border-left:3px solid transparent;white-space:pre;color:#c3d0e6;transition:.3s}
+.codebox .ln i{font-style:normal;color:#4a5f86;display:inline-block;width:22px}
+.codebox .ln.hl{background:#f5c24214;border-left-color:var(--gold);color:#fff}
+.codebox .k{color:#ff9fd0}.codebox .s{color:#9be28a}.codebox .f{color:var(--py)}.codebox .c{color:#6f84a8}
+#result{margin:12px 18px 0;font-size:12.5px;color:var(--mint);white-space:pre;opacity:0;transition:.5s;max-height:0;overflow:hidden}
+#result.show{opacity:1;max-height:200px}
+#arch .hot{filter:drop-shadow(0 0 7px #f5c242cc)}
+#arch .chip{transition:stroke .3s,fill .3s}
+#arch .chip.hot{stroke:var(--gold);fill:#2a3a5f}
+#arch .exec{transition:opacity .6s}
+#arch .exec.off{opacity:.22}
+#arch .exec.dead .ecard{stroke:var(--red);fill:#3a1622}
+#arch .wnode{transition:opacity .5s}
+#arch .wnode.dead{opacity:.35}
+#arch .slot .pg{transform:scaleX(0);transform-box:fill-box;transform-origin:left center}
+#arch .slot.run .pg{animation:fillx var(--dur,1.5s) linear forwards}
+#arch .slot.run .sb{stroke:var(--gold)}
+#arch .slot.ok .sb{stroke:var(--mint)}
+@keyframes fillx{to{transform:scaleX(1)}}
+#arch .dagst{transition:.4s}
+#arch .dagst.on{stroke:var(--gold);fill:#2b2a2a55;filter:drop-shadow(0 0 8px #f5c24299)}
+#arch .dagst.ok{stroke:var(--mint)}
+#arch .led{animation:blink 1.6s infinite}
+@keyframes blink{50%{opacity:.25}}
+#arch .flow{stroke-dasharray:4 6;animation:dash 1.2s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-20}}
+/* glossary */
+.gl .card{padding:18px}
+.gl .card h4{font-size:16px;color:var(--gold);margin-bottom:6px}
+.gl .card p{font-size:14px}
+/* catalyst */
+.pipe{display:grid;grid-template-columns:repeat(6,1fr);gap:14px;position:relative}
+@media(max-width:900px){.pipe{grid-template-columns:1fr 1fr}}
+.pipe .pc{background:#0e1c38;border:1px solid var(--line);border-radius:14px;padding:16px;position:relative;animation:pclight 9s infinite;animation-delay:calc(var(--i)*1.2s)}
+.pipe .pc b{display:block;font:800 13px Manrope;color:var(--gold);margin-bottom:4px}
+.pipe .pc h4{font-size:15.5px;margin-bottom:6px}
+.pipe .pc p{margin:0;font-size:13px;color:var(--muted)}
+.pipe .pc:not(:last-child):after{content:"";position:absolute;right:-12px;top:50%;width:10px;height:2px;background:var(--gold);opacity:.6}
+@keyframes pclight{0%,14%{border-color:var(--gold);box-shadow:0 0 22px #f5c24255;transform:translateY(-4px)}22%,100%{border-color:var(--line);box-shadow:none;transform:none}}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chips span{font:500 13px "JetBrains Mono";padding:5px 10px;border-radius:8px;background:#0a1530;border:1px solid var(--line)}
+.chips.t span{color:var(--py);border-color:#5ea6ff44}
+.chips.a span{color:var(--gold);border-color:#f5c24255}
+#shufCap{padding:14px 22px;border-top:1px solid var(--line);display:flex;gap:14px;align-items:center;background:#0a1530}
+#shufCap .ph{font:700 13px Inter;color:var(--gold);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+#shufCap .tx{color:var(--muted);flex:1}
+/* race */
+.race{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:900px){.race{grid-template-columns:1fr}}
+.lane{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:18px;padding:22px;position:relative;overflow:hidden;transition:border-color .4s}
+.lane.fail{border-color:var(--red);box-shadow:0 0 30px #ff6b6b33}
+.lane.win{border-color:var(--mint);box-shadow:0 0 30px #4fd6b233}
+.lane h3{font-size:20px;display:flex;align-items:center;gap:10px}
+.lane .sub{color:var(--muted);font-size:14px;margin:4px 0 16px}
+.meter{margin:12px 0}
+.meter .lb{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px}
+.meter .lb b{color:var(--ink);font-weight:600}
+.bar{height:12px;border-radius:99px;background:#0a1530;border:1px solid var(--line);overflow:hidden;position:relative}
+.bar i{display:block;height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--gold),var(--gold2));transition:width .15s linear}
+.bar.ram i{background:linear-gradient(90deg,var(--mint),#9ff0d8)}
+.bar.ram.over i{background:linear-gradient(90deg,#ff9b6b,var(--red))}
+.bar.cpu i{background:linear-gradient(90deg,var(--py),#a3ccff)}
+.cores{display:flex;gap:5px;flex-wrap:wrap}
+.cores span{width:22px;height:22px;border-radius:5px;background:#0a1530;border:1px solid var(--line)}
+.cores span.on{background:var(--gold);border-color:var(--gold);animation:corep .7s infinite alternate}
+@keyframes corep{to{opacity:.55}}
+.nodes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
+.nodes div{background:#0a1530;border:1px solid var(--line);border-radius:8px;padding:6px;display:grid;grid-template-columns:repeat(4,1fr);gap:3px}
+.nodes div span{height:10px;border-radius:2px;background:#1a2c52}
+.nodes div span.on{background:var(--gold);animation:corep .6s infinite alternate}
+.status{margin-top:14px;font:600 14px "JetBrains Mono";min-height:44px;padding:10px 12px;border-radius:10px;background:#060d1b;border:1px solid var(--line);color:var(--muted)}
+.status.err{color:var(--red);border-color:#ff6b6b66}
+.status.ok{color:var(--mint);border-color:#4fd6b266}
+.sizebox{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:18px;padding:16px 20px}
+.sizebox input{flex:1;min-width:220px;accent-color:var(--gold)}
+.sizebox .sz{font:800 28px Manrope;color:var(--gold);min-width:110px}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);padding:0 2px}
+.laptop{width:46px;height:34px}
+.vs th,.vs td{padding:11px 14px;border-bottom:1px solid var(--line);text-align:left;font-size:15px;vertical-align:top}
+.vs{border-collapse:collapse;width:100%}
+.vs th{font:700 13px Inter;color:var(--muted);letter-spacing:.08em;text-transform:uppercase}
+.vs td:first-child{color:var(--ink);font-weight:600;white-space:nowrap}
+.vs td:nth-child(2){color:#ffb3a8}.vs td:nth-child(3){color:#a9f0dc}
+pre.snip{margin:0;background:#060d1b;border:1px solid var(--line);border-radius:12px;padding:14px 16px;font-size:13px;color:#c3d0e6;overflow:auto;line-height:1.55}
+pre.snip .k{color:#ff9fd0}pre.snip .s{color:#9be28a}pre.snip .f{color:var(--py)}pre.snip .c{color:#6f84a8}
+.prob .card{border-top:3px solid var(--red)}
+.prob .card .fix{margin-top:12px;padding-top:12px;border-top:1px dashed var(--line);color:#a9f0dc;font-size:14.5px}
+.prob .card .fix b{color:var(--mint)}
+.note{border-left:3px solid var(--gold);background:#f5c2420d;padding:14px 18px;border-radius:0 12px 12px 0;color:#d9e2f2;font-size:15px}
+/* DE */
+.rec{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:12px;align-items:stretch}
+@media(max-width:900px){.rec{grid-template-columns:1fr}.rec .arr{transform:rotate(90deg);justify-self:center}}
+.rec .card{padding:18px}
+.rec .arr{align-self:center;color:var(--gold);font-size:26px}
+.rec .card h4{font-size:15px;margin-bottom:10px;display:flex;justify-content:space-between}
+.rec .card h4 small{font:600 11px Inter;letter-spacing:.1em;padding:3px 8px;border-radius:99px}
+.kv{font:13px/1.9 "JetBrains Mono";color:#c3d0e6}
+.kv div{display:flex;justify-content:space-between;gap:10px;border-bottom:1px dashed #1f335880}
+.kv span:first-child{color:var(--muted)}
+.kv .bad{color:var(--red)}.kv .fix{color:var(--mint)}.kv .new{color:var(--gold)}
+.bronze{border-top:3px solid var(--bronze)!important}.silver{border-top:3px solid var(--silver)!important}.goldl{border-top:3px solid var(--gold)!important}
+.dq span{font-size:13.5px;padding:7px 12px;border-radius:99px;background:#4fd6b214;border:1px solid #4fd6b244;color:#bff3e4}
+.take .card{padding:20px}
+.take .card b{font:800 30px Manrope;color:var(--gold);display:block;margin-bottom:6px}
+footer{padding:50px 0 60px;color:var(--muted);font-size:14px;text-align:center}
+@media (prefers-reduced-motion: reduce){*{animation-duration:.01s!important;animation-iteration-count:1!important;transition:none!important}.reveal{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<nav><div class="wrap">
+  <div class="brand"><i></i>ShopSphere · PySpark</div>
+  <a href="#architecture">Architecture</a><a href="#job">How a job runs</a><a href="#why">Why PySpark</a><a href="#de">Data engineering</a><a href="#recap">Recap</a>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div>
+    <div class="eyebrow">ShopSphere retail · PySpark training</div>
+    <h1>How <span>PySpark</span> turns your Python into a cluster at work</h1>
+    <p>ShopSphere sells across 1,200 stores, a website and a mobile app. Every day that is billions of order, click and stock rows. This page shows, step by step, how Spark spreads that work across many computers, why plain Python on one laptop can't keep up, and how PySpark feeds clean data to ML and analytics.</p>
+    <div class="pills">
+      <a class="pill" href="#architecture"><b>01</b> Architecture</a>
+      <a class="pill" href="#job"><b>02</b> Jobs, stages, tasks</a>
+      <a class="pill" href="#why"><b>03</b> Python vs PySpark</a>
+      <a class="pill" href="#de"><b>04</b> Data to ML</a>
+    </div>
+  </div>
+  <svg id="heroSvg" viewBox="0 0 520 470" role="img" aria-label="Isometric stack of three floating layers: your Python code on top, the Spark engine in the middle, and the YARN cluster at the bottom"></svg>
+</div></header>
+
+<!-- ============ ARCHITECTURE ============ -->
+<section id="architecture"><div class="wrap">
+  <div class="eyebrow">01 · Spark architecture</div>
+  <h2>One driver plans the work. YARN hands out machines. Executors do the work in parallel.</h2>
+  <p class="lead">Press play, or click a step number, to follow one ShopSphere job, "revenue by city for orders over ₹1,000", from the first line of Python to the answer on screen.</p>
+
+  <div class="stage reveal" id="archStage">
+    <svg id="arch" viewBox="0 0 1240 640" role="img" aria-label="Animated Spark cluster: a driver computer on the left, the YARN resource manager at the top centre, three worker servers with executors on the right, and a DAG panel at the bottom centre"></svg>
+    <div class="ctrl">
+      <button class="btn" id="aPrev">◀ Prev</button>
+      <button class="btn primary" id="aPlay">▶ Play</button>
+      <button class="btn" id="aNext">Next ▶</button>
+      <div class="dots" id="aDots"></div>
+    </div>
+    <div class="explain">
+      <div class="txt"><div class="n" id="aN">Step 1 of 9</div><h3 id="aT"></h3><p id="aD"></p><div class="extra" id="aX"></div></div>
+      <div class="codebox"><div class="hd">app.py · runs on the driver</div><div id="code"></div><div id="result"></div></div>
+    </div>
+  </div>
+
+  <div class="grid g4 reveal" style="margin-top:26px">
+    <div class="card"><div class="ic">D</div><h3>Driver</h3><p>The "brain". Runs your <code>main()</code>, holds the SparkSession, turns code into a plan, splits it into stages and tasks, and tracks every executor.</p></div>
+    <div class="card"><div class="ic">Y</div><h3>Cluster manager · YARN</h3><p>The "landlord" of the cluster. The ResourceManager decides which machines get containers (CPU + memory). A NodeManager on each worker starts them.</p></div>
+    <div class="card"><div class="ic">E</div><h3>Executors</h3><p>The "workers". JVM processes on worker nodes that run tasks, keep cached data in memory and write shuffle files. One core runs one task at a time.</p></div>
+    <div class="card"><div class="ic">P</div><h3>Py4J bridge</h3><p>Spark's engine is written in Scala and runs in the JVM. PySpark sends your Python calls through Py4J, so DataFrame work runs at JVM speed. Python UDFs start extra Python workers on executors.</p></div>
+  </div>
+</div></section>
+
+<!-- ============ JOB ============ -->
+<section id="job"><div class="wrap">
+  <div class="eyebrow">02 · How a job runs</div>
+  <h2>Lazy until an action. Then code becomes a plan, a plan becomes stages, stages become tasks.</h2>
+  <p class="lead">Transformations only describe what you want. When you call an action, the Catalyst optimizer rewrites your plan and the scheduler cuts it into stages wherever data must move between machines.</p>
+
+  <div class="grid g2 reveal" style="margin-bottom:22px">
+    <div class="card"><h3>Transformations <span class="muted" style="color:var(--muted);font-weight:500;font-size:14px">· lazy, build the plan</span></h3><div class="chips t"><span>select()</span><span>filter()</span><span>withColumn()</span><span>join()</span><span>groupBy()</span><span>orderBy()</span></div></div>
+    <div class="card"><h3>Actions <span style="color:var(--muted);font-weight:500;font-size:14px">· trigger a job</span></h3><div class="chips a"><span>show()</span><span>count()</span><span>collect()</span><span>write.parquet()</span><span>toPandas()</span><span>take(n)</span></div></div>
+  </div>
+
+  <div class="pipe reveal">
+    <div class="pc" style="--i:0"><b>1</b><h4>Your code</h4><p>DataFrame calls or SQL, in Python.</p></div>
+    <div class="pc" style="--i:1"><b>2</b><h4>Logical plan</h4><p>A tree of what you asked for, not yet checked.</p></div>
+    <div class="pc" style="--i:2"><b>3</b><h4>Analyzed plan</h4><p>Columns and types checked against the catalog.</p></div>
+    <div class="pc" style="--i:3"><b>4</b><h4>Optimized plan</h4><p>Catalyst pushes filters down and reads only needed columns.</p></div>
+    <div class="pc" style="--i:4"><b>5</b><h4>Physical plan</h4><p>Picks join and aggregate strategies, generates code.</p></div>
+    <div class="pc" style="--i:5"><b>6</b><h4>DAG → tasks</h4><p>Stages split at shuffles, one task per partition.</p></div>
+  </div>
+
+  <div class="stage reveal" style="margin-top:26px">
+    <svg id="shuf" viewBox="0 0 1100 420" role="img" aria-label="Animation: six partitions of order rows are filtered in place, then rows move across the network into three city buckets, then each bucket is summed"></svg>
+    <div id="shufCap"><span class="ph" id="shPh">Stage 1</span><span class="tx" id="shTx"></span><button class="btn" id="shRe">↻ Replay</button></div>
+  </div>
+
+  <div class="grid g6 gl reveal" style="margin-top:22px">
+    <div class="card"><h4>Application</h4><p>One SparkSession and its executors, from start to stop.</p></div>
+    <div class="card"><h4>Job</h4><p>Created by each action, such as <code>show()</code>.</p></div>
+    <div class="card"><h4>Stage</h4><p>Work that can run without moving data. A shuffle starts a new stage.</p></div>
+    <div class="card"><h4>Task</h4><p>One stage on one partition, run by one core.</p></div>
+    <div class="card"><h4>Partition</h4><p>A slice of the data, for example 128 MB of a file.</p></div>
+    <div class="card"><h4>Shuffle</h4><p>Rows regrouped across the network by key. Costly, so keep it small.</p></div>
+  </div>
+</div></section>
+
+<!-- ============ WHY ============ -->
+<section id="why"><div class="wrap">
+  <div class="eyebrow">03 · Why PySpark</div>
+  <h2>Plain Python and pandas hit three walls when data gets big.</h2>
+  <p class="lead">Pick a data size and run the same "revenue by city" job both ways. pandas loads everything into one machine's memory and mostly uses one core. PySpark splits the data and runs on many cores across many machines.</p>
+
+  <div class="card sizebox reveal">
+    <div><div style="color:var(--muted);font-size:13px">ShopSphere orders data</div><div class="sz" id="szL">10 GB</div></div>
+    <div style="flex:1;min-width:240px"><input type="range" id="sz" min="0" max="4" step="1" value="1" aria-label="Data size"><div class="ticks"><span>1 GB</span><span>10 GB</span><span>100 GB</span><span>1 TB</span><span>10 TB</span></div></div>
+    <button class="btn primary" id="runRace">▶ Run both</button>
+  </div>
+
+  <div class="race reveal">
+    <div class="lane" id="lp">
+      <h3><svg class="laptop" viewBox="0 0 46 34"><rect x="7" y="3" width="32" height="21" rx="2" fill="#13244a" stroke="#5ea6ff"/><rect x="10" y="6" width="26" height="15" fill="#0a1530"/><path d="M2 27h42l-3 5H5z" fill="#1d3566" stroke="#5ea6ff"/></svg>Python + pandas · one laptop</h3>
+      <div class="sub">16 GB RAM · 8 cores · pandas needs about 5 to 10 times the file size in RAM</div>
+      <div class="meter"><div class="lb"><span>RAM used</span><b id="pRam">0 / 16 GB</b></div><div class="bar ram" id="pRamBar"><i></i></div></div>
+      <div class="meter"><div class="lb"><span>CPU cores busy</span><b id="pCpu">1 of 8</b></div><div class="cores" id="pCores"></div></div>
+      <div class="meter"><div class="lb"><span>Progress</span><b id="pPct">0%</b></div><div class="bar" id="pBar"><i></i></div></div>
+      <div class="status" id="pSt">Ready.</div>
+    </div>
+    <div class="lane" id="ls">
+      <h3><svg class="laptop" viewBox="0 0 46 34"><g fill="#13244a" stroke="#f5c242"><rect x="3" y="4" width="12" height="26" rx="2"/><rect x="17" y="4" width="12" height="26" rx="2"/><rect x="31" y="4" width="12" height="26" rx="2"/></g><g fill="#4fd6b2"><circle cx="9" cy="9" r="1.5"/><circle cx="23" cy="9" r="1.5"/><circle cx="37" cy="9" r="1.5"/></g></svg>PySpark · 10-node YARN cluster</h3>
+      <div class="sub">10 workers × 4 cores · data split into 128 MB partitions · spills to disk instead of crashing</div>
+      <div class="meter"><div class="lb"><span>Partitions processed</span><b id="sPart">0 / 80</b></div><div class="bar cpu" id="sPartBar"><i></i></div></div>
+      <div class="meter"><div class="lb"><span>Cores busy</span><b id="sCpu">0 of 40</b></div><div class="nodes" id="sNodes"></div></div>
+      <div class="meter"><div class="lb"><span>Progress</span><b id="sPct">0%</b></div><div class="bar" id="sBar"><i></i></div></div>
+      <div class="status" id="sSt">Ready.</div>
+    </div>
+  </div>
+  <p style="color:var(--muted);font-size:13px;margin-top:10px">Times are illustrative, to show the shape of the problem. Real numbers depend on hardware, file format and the query.</p>
+
+  <div class="grid g3 prob reveal" style="margin-top:26px">
+    <div class="card"><div class="ic" style="color:var(--red);background:#ff6b6b1a;border-color:#ff6b6b44">1</div><h3>Memory wall</h3><p>pandas reads the whole dataset into one machine's RAM, plus copies during joins and groupBys. Past a few GB you get <code>MemoryError</code> or a dead kernel.</p><div class="fix"><b>PySpark:</b> works on one partition at a time per core, across many machines, and spills to disk when memory is tight.</div></div>
+    <div class="card"><div class="ic" style="color:var(--red);background:#ff6b6b1a;border-color:#ff6b6b44">2</div><h3>One core at a time</h3><p>Most pandas operations run on a single core, and Python's GIL stops threads from running Python code in parallel. 7 of 8 cores sit idle.</p><div class="fix"><b>PySpark:</b> every core on every executor runs its own task at the same time. 40 cores means about 40 partitions at once.</div></div>
+    <div class="card"><div class="ic" style="color:var(--red);background:#ff6b6b1a;border-color:#ff6b6b44">3</div><h3>One machine</h3><p>A bigger laptop only goes so far, and if it crashes at 90% you start over. There is no built-in way to share the work.</p><div class="fix"><b>PySpark:</b> add nodes to scale out. If a node dies, lost partitions are recomputed from lineage, not from scratch.</div></div>
+  </div>
+
+  <div class="grid g2 reveal" style="margin-top:22px">
+    <div><div style="color:var(--muted);font:600 12px Inter;letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px">pandas · one machine</div>
+<pre class="snip"><span class="k">import</span> pandas <span class="k">as</span> pd
+orders = pd.read_parquet(<span class="s">"orders/"</span>)     <span class="c"># loads ALL rows into RAM</span>
+big = orders[orders.amount > <span class="f">1000</span>]
+by_city = big.groupby(<span class="s">"city"</span>).amount.sum()
+print(by_city)</pre></div>
+    <div><div style="color:var(--muted);font:600 12px Inter;letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px">PySpark · whole cluster</div>
+<pre class="snip">orders = spark.read.parquet(<span class="s">"s3://shopsphere/orders/"</span>)  <span class="c"># lazy</span>
+big = orders.filter(F.col(<span class="s">"amount"</span>) > <span class="f">1000</span>)
+by_city = big.groupBy(<span class="s">"city"</span>).agg(F.sum(<span class="s">"amount"</span>))
+by_city.show()   <span class="c"># runs on every executor in parallel</span></pre></div>
+  </div>
+
+  <div class="card reveal" style="margin-top:22px;padding:6px 10px">
+    <table class="vs"><tr><th></th><th>Python / pandas</th><th>PySpark</th></tr>
+      <tr><td>Data size</td><td>Fits in one machine's RAM (a few GB)</td><td>GB to PB, spread over a cluster</td></tr>
+      <tr><td>Parallelism</td><td>Mostly one core</td><td>Every core on every node</td></tr>
+      <tr><td>Failure</td><td>Crash means rerun everything</td><td>Recompute only lost partitions</td></tr>
+      <tr><td>Optimization</td><td>Runs code in the order you wrote it</td><td>Catalyst reorders, prunes columns, pushes filters to storage</td></tr>
+      <tr><td>Interfaces</td><td>Python only</td><td>Python, SQL, Scala, plus the pandas API on Spark</td></tr>
+    </table>
+  </div>
+  <div class="note reveal" style="margin-top:18px"><b class="gold">Fair point for the class:</b> pandas is still great for small data. On 1 GB it can beat a cluster, because Spark spends seconds starting executors and planning. Use PySpark when data is big, growing, or the job must run reliably every day.</div>
+</div></section>
+
+<!-- ============ DATA ENGINEERING ============ -->
+<section id="de"><div class="wrap">
+  <div class="eyebrow">04 · PySpark in data engineering</div>
+  <h2>Raw data in, trusted data out. PySpark is the factory between source systems and ML.</h2>
+  <p class="lead">Models and dashboards are only as good as the data behind them. Data engineers use PySpark to ingest every source, clean and check it, and publish tables that data scientists and analysts can trust. A common layout is the medallion lakehouse: Bronze, Silver, Gold.</p>
+
+  <div class="stage reveal"><svg id="de-svg" viewBox="0 0 1200 480" role="img" aria-label="Animated pipeline: five ShopSphere sources send records into Bronze raw tables, Silver cleans them and sends bad rows to quarantine, Gold publishes business tables and feature tables to ML models, BI dashboards and analysts"></svg></div>
+
+  <h3 class="reveal" style="margin:34px 0 14px;font-size:22px">Follow one order through the layers</h3>
+  <div class="rec reveal">
+    <div class="card bronze"><h4>Bronze · raw <small style="background:#d08a4c22;color:var(--bronze)">as landed</small></h4>
+      <div class="kv"><div><span>order_id</span><span>"SS-10023"</span></div><div><span>amt</span><span class="bad">"1,299.00 "</span></div><div><span>city</span><span class="bad">" mumbai"</span></div><div><span>ts</span><span class="bad">"09/12/26 7:41PM"</span></div><div><span>cust_id</span><span class="bad">null</span></div><div><span>copies</span><span class="bad">2 (duplicate)</span></div></div></div>
+    <div class="arr">➜</div>
+    <div class="card silver"><h4>Silver · clean <small style="background:#d6deec22;color:var(--silver)">validated</small></h4>
+      <div class="kv"><div><span>order_id</span><span>SS-10023</span></div><div><span>amount</span><span class="fix">1299.00 (decimal)</span></div><div><span>city</span><span class="fix">Mumbai</span></div><div><span>order_ts</span><span class="fix">2026-12-09 19:41</span></div><div><span>customer_id</span><span class="fix">C-88412 (via loyalty)</span></div><div><span>copies</span><span class="fix">1 (deduped)</span></div></div></div>
+    <div class="arr">➜</div>
+    <div class="card goldl"><h4>Gold · features <small style="background:#f5c24222;color:var(--gold)">for ML</small></h4>
+      <div class="kv"><div><span>customer_id</span><span>C-88412</span></div><div><span>orders_90d</span><span class="new">14</span></div><div><span>spend_90d</span><span class="new">₹38,450</span></div><div><span>days_since_last</span><span class="new">0</span></div><div><span>top_category</span><span class="new">Electronics</span></div><div><span>→ used by</span><span class="new">churn model</span></div></div></div>
+  </div>
+
+  <div class="grid g3 reveal" style="margin-top:18px">
+<pre class="snip"><span class="c"># Bronze: land everything, add audit columns</span>
+raw = (spark.read.json(<span class="s">"landing/pos/2026-12-09/"</span>)
+  .withColumn(<span class="s">"_ingested_at"</span>, F.current_timestamp()))
+raw.write.mode(<span class="s">"append"</span>).saveAsTable(<span class="s">"bronze.orders"</span>)</pre>
+<pre class="snip"><span class="c"># Silver: fix types, validate, dedupe</span>
+clean = (spark.table(<span class="s">"bronze.orders"</span>)
+  .withColumn(<span class="s">"amount"</span>, F.regexp_replace(<span class="s">"amt"</span>,<span class="s">","</span>,<span class="s">""</span>).cast(<span class="s">"decimal(12,2)"</span>))
+  .withColumn(<span class="s">"city"</span>, F.initcap(F.trim(<span class="s">"city"</span>)))
+  .filter(F.col(<span class="s">"amount"</span>) > <span class="f">0</span>)
+  .dropDuplicates([<span class="s">"order_id"</span>]))</pre>
+<pre class="snip"><span class="c"># Gold: one feature row per customer</span>
+feats = (clean.filter(<span class="s">"order_ts >= date_sub(current_date(), 90)"</span>)
+  .groupBy(<span class="s">"customer_id"</span>)
+  .agg(F.count(<span class="s">"*"</span>).alias(<span class="s">"orders_90d"</span>),
+       F.sum(<span class="s">"amount"</span>).alias(<span class="s">"spend_90d"</span>)))
+feats.write.mode(<span class="s">"overwrite"</span>).saveAsTable(<span class="s">"gold.customer_features"</span>)</pre>
+  </div>
+
+  <div class="grid g2 reveal" style="margin-top:22px">
+    <div class="card"><h3>What PySpark guarantees for ML and analytics</h3>
+      <ul style="color:var(--muted);margin:8px 0 0;padding-left:20px">
+        <li><b style="color:var(--ink)">Complete</b>: every store, channel and day, not a sample that fits in RAM.</li>
+        <li><b style="color:var(--ink)">Correct</b>: types fixed, duplicates removed, bad rows quarantined, not silently dropped.</li>
+        <li><b style="color:var(--ink)">Consistent</b>: one definition of "revenue" or "active customer" used by every model and dashboard.</li>
+        <li><b style="color:var(--ink)">Fresh</b>: scheduled batch jobs or Structured Streaming keep tables up to date.</li>
+        <li><b style="color:var(--ink)">Reproducible</b>: table formats like Delta Lake or Apache Iceberg keep versions, so a model can be retrained on the exact data it saw.</li>
+      </ul></div>
+    <div class="card"><h3>Data quality checks in the Silver layer</h3>
+      <div class="chips dq" style="margin-top:12px"><span>Schema enforced</span><span>No null keys</span><span>Amount &gt; 0</span><span>Valid store and city</span><span>No duplicate order_id</span><span>Customer exists</span><span>Row count vs yesterday</span><span>Arrived before SLA</span></div>
+      <p style="margin-top:16px">Rows that fail go to a quarantine table with the reason, so engineers can fix the source and data scientists never train on garbage.</p></div>
+  </div>
+</div></section>
+
+<!-- ============ RECAP ============ -->
+<section id="recap"><div class="wrap">
+  <div class="eyebrow">Recap</div>
+  <h2>Six things to remember</h2>
+  <div class="grid g3 take reveal" style="margin-top:26px">
+    <div class="card"><b>01</b><p>The <span class="gold">driver</span> plans, <span class="gold">YARN</span> allocates, <span class="gold">executors</span> compute.</p></div>
+    <div class="card"><b>02</b><p>PySpark is Python on the outside and the JVM engine on the inside, joined by <span class="gold">Py4J</span>.</p></div>
+    <div class="card"><b>03</b><p>Transformations are lazy. An <span class="gold">action</span> creates a job.</p></div>
+    <div class="card"><b>04</b><p>Job → stages (split at <span class="gold">shuffles</span>) → one task per partition per core.</p></div>
+    <div class="card"><b>05</b><p>pandas hits the memory, single-core and single-machine walls. Spark <span class="gold">scales out</span> and recovers from failures.</p></div>
+    <div class="card"><b>06</b><p>Bronze → Silver → Gold turns raw feeds into <span class="gold">trusted tables</span> for ML and BI.</p></div>
+  </div>
+</div></section>
+<footer>ShopSphere is a fictional retailer used for training. Numbers on this page are illustrative.</footer>
+
+<script>
+const NS='http://www.w3.org/2000/svg';
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function el(tag,a={},p,txt){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);if(txt!=null)e.textContent=txt;if(p)p.appendChild(e);return e;}
+const C=0.866,S=0.5;
+const P=(ox,oy,x,y,z)=>[ox+(x-y)*C,oy+(x+y)*S-z];
+const pts=a=>a.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join(' ');
+const PAL={top:'#1e3768',left:'#142a54',right:'#0c1c3d',stroke:'rgba(245,194,66,.55)'};
+function isoBox(parent,ox,oy,x0,y0,w,d,h,z0=0,pal=PAL){
+  const g=el('g',{},parent);const Q=(x,y,z)=>P(ox,oy,x0+x,y0+y,z0+z);
+  const o={stroke:pal.stroke||PAL.stroke,'stroke-width':1,'stroke-linejoin':'round'};
+  el('polygon',{...o,points:pts([Q(0,d,0),Q(w,d,0),Q(w,d,h),Q(0,d,h)]),fill:pal.left},g);
+  el('polygon',{...o,points:pts([Q(w,0,0),Q(w,d,0),Q(w,d,h),Q(w,0,h)]),fill:pal.right},g);
+  el('polygon',{...o,points:pts([Q(0,0,h),Q(w,0,h),Q(w,d,h),Q(0,d,h)]),fill:pal.top},g);
+  const lo=Q(0,d,h),ro=Q(w,d,h),to=Q(0,0,h);
+  g.L=`matrix(${C},${S},0,1,${lo[0]},${lo[1]})`;
+  g.R=`matrix(${C},${-S},0,1,${ro[0]},${ro[1]})`;
+  g.T=`matrix(${C},${S},${-C},${S},${to[0]},${to[1]})`;
+  return g;
+}
+function defs(svg){const d=el('defs',{},svg);
+  const lg=el('linearGradient',{id:svg.id+'gl',x1:0,y1:0,x2:0,y2:1},d);el('stop',{offset:0,'stop-color':'#f5c242','stop-opacity':.35},lg);el('stop',{offset:1,'stop-color':'#f5c242','stop-opacity':0},lg);
+  const f=el('filter',{id:svg.id+'glow',x:'-50%',y:'-50%',width:'200%',height:'200%'},d);el('feGaussianBlur',{stdDeviation:3,result:'b'},f);const m=el('feMerge',{},f);el('feMergeNode',{in:'b'},m);el('feMergeNode',{in:'SourceGraphic'},m);
+  return d;}
+
+/* ---------- HERO ---------- */
+(function(){const svg=document.getElementById('heroSvg');defs(svg);
+  const layers=[
+    {y:340,t:'YARN cluster',s:'ResourceManager · NodeManagers',pal:{top:'#16305f',left:'#0f2248',right:'#0a1834'}},
+    {y:220,t:'Spark engine (JVM)',s:'Catalyst · DAG scheduler · executors',pal:{top:'#24427c',left:'#172f5e',right:'#102247'}},
+    {y:100,t:'Your PySpark code',s:'DataFrames · SQL · Python',pal:{top:'#f5c242',left:'#c48f16',right:'#9a6e0c',stroke:'#ffe9a8'}}];
+  layers.forEach((L,i)=>{const g=el('g',{class:'float',style:`animation-delay:${i*-1.4}s`},svg);
+    const b=isoBox(g,260,L.y-60,0,0,160,160,22,0,L.pal);
+    const tg=el('g',{transform:b.T},g);
+    el('text',{x:92,y:128,'text-anchor':'middle','font-family':'Manrope','font-weight':800,'font-size':16,fill:i==2?'#1a1405':'#e9eef8'},tg,L.t);
+    el('text',{x:92,y:146,'text-anchor':'middle','font-size':10,fill:i==2?'#3d2c05':'#9fb1cf'},tg,L.s);
+  });
+  const beam=el('g',{},svg);
+  if(!RM)setInterval(()=>{const c=el('circle',{cx:260+(Math.random()*80-40),cy:140,r:3.5,fill:'#f5c242',filter:`url(#heroSvgglow)`},beam);
+    const t0=performance.now();(function f(t){const k=(t-t0)/1800;if(k>=1){c.remove();return;}c.setAttribute('cy',150+k*250);c.setAttribute('opacity',1-k*.8);requestAnimationFrame(f);})(t0);},500);
+})();
+
+/* ---------- ARCHITECTURE ---------- */
+const arch=document.getElementById('arch');defs(arch);
+const A={};const OY=[95,295,495];
+(function build(){
+  const bg=el('g',{},arch);
+  // connection lines
+  const lines=el('g',{fill:'none',stroke:'#3a5486','stroke-width':1.4},bg);
+  A.D=[322,118];A.Y=[600,170];A.E=OY.map(y=>[965,y+3]);A.W=OY.map(y=>[870,y+35]);
+  A.paths={};
+  const qp=(a,c,b)=>`M${a[0]},${a[1]} Q${c[0]},${c[1]} ${b[0]},${b[1]}`;
+  A.ctrl={DY:[440,110],YW:[[760,120],[740,230],[720,350]],DE:[[640,200],[640,300],[640,470]]};
+  el('path',{d:qp(A.D,A.ctrl.DY,A.Y),class:'flow'},lines);
+  A.W.forEach((w,i)=>el('path',{d:qp(A.Y,A.ctrl.YW[i],w),class:'flow'},lines));
+  A.E.forEach((e,i)=>el('path',{d:qp([330,150],A.ctrl.DE[i],e),class:'flow',opacity:.6},lines));
+  // shuffle arcs
+  const sh=el('g',{fill:'none',stroke:'#2c4677','stroke-width':1.2,'stroke-dasharray':'3 5'},bg);
+  [[0,1],[1,2],[0,2]].forEach(([a,b])=>el('path',{d:`M1185,${OY[a]} Q${b-a==2?1236:1214},${(OY[a]+OY[b])/2} 1185,${OY[b]}`},sh));
+  el('text',{x:1222,y:300,fill:'#5c77a8','font-size':10.5,'text-anchor':'middle',transform:'rotate(90 1222 300)','letter-spacing':'2'},bg,'SHUFFLE NETWORK');
+
+  // DRIVER card
+  const dc=el('g',{},arch);
+  el('rect',{x:30,y:28,width:300,height:200,rx:14,fill:'#0d1a33',stroke:'#2a4170'},dc);
+  el('text',{x:48,y:54,fill:'#f5c242','font-family':'Manrope','font-weight':800,'font-size':15,'letter-spacing':'1.5'},dc,'DRIVER');
+  el('text',{x:312,y:54,fill:'#9fb1cf','font-size':11,'text-anchor':'end'},dc,'runs main() · plans the job');
+  A.py=el('rect',{x:46,y:70,width:118,height:70,rx:10,fill:'#13284f',stroke:'#2a4170',class:'chip'},dc);
+  el('text',{x:105,y:96,'text-anchor':'middle',fill:'#5ea6ff','font-weight':700,'font-size':13.5},dc,'Python process');
+  el('text',{x:105,y:114,'text-anchor':'middle',fill:'#9fb1cf','font-size':10.5},dc,'PySpark API');
+  el('text',{x:105,y:128,'text-anchor':'middle',fill:'#9fb1cf','font-size':10.5},dc,'your app.py');
+  A.py4j=el('rect',{x:46,y:150,width:118,height:62,rx:10,fill:'#13284f',stroke:'#2a4170',class:'chip'},dc);
+  el('text',{x:105,y:176,'text-anchor':'middle',fill:'#f5c242','font-weight':700,'font-size':13},dc,'Py4J bridge');
+  el('text',{x:105,y:194,'text-anchor':'middle',fill:'#9fb1cf','font-size':10.5},dc,'Python ⇄ JVM calls');
+  el('path',{d:'M164,105 H196 M164,181 H180 V105',stroke:'#3a5486','stroke-width':1.5,fill:'none'},dc);
+  el('rect',{x:196,y:70,width:120,height:142,rx:10,fill:'#101f3f',stroke:'#2a4170'},dc);
+  el('text',{x:256,y:88,'text-anchor':'middle',fill:'#4fd6b2','font-weight':700,'font-size':12},dc,'JVM');
+  A.jvm={};
+  ['SparkSession','SparkContext','DAG Scheduler','Task Scheduler'].forEach((t,i)=>{
+    A.jvm[i]=el('rect',{x:204,y:96+i*28,width:104,height:22,rx:6,fill:'#162c58',stroke:'#2a4170',class:'chip'},dc);
+    el('text',{x:256,y:111+i*28,'text-anchor':'middle',fill:'#e9eef8','font-size':11},dc,t);});
+  A.pj=[[164,105],[196,105]];
+
+  // DRIVER computer
+  const pc=el('g',{},arch);const ox=190,oy=300;
+  isoBox(pc,ox,oy,0,0,150,120,10);
+  isoBox(pc,ox,oy,56,37,12,6,10,10);
+  const mon=isoBox(pc,ox,oy,14,34,100,8,72,20);
+  const scr=el('g',{transform:mon.L},pc);
+  A.screen=el('rect',{x:5,y:5,width:90,height:62,fill:'#071226',stroke:'#2a4170'},scr);
+  [['#f5c242',50],['#5ea6ff',70],['#9fb1cf',38],['#4fd6b2',62],['#5ea6ff',44],['#f5c242',28]].forEach(([c,w],i)=>el('rect',{x:11,y:12+i*8.6,width:w,height:4,rx:2,fill:c,opacity:.85,class:'codeln'},scr));
+  isoBox(pc,ox,oy,118,10,26,62,70,10);
+  isoBox(pc,ox,oy,22,72,84,30,4,10,{top:'#24427c',left:'#172f5e',right:'#102247'});
+  el('text',{x:180,y:470,'text-anchor':'middle',fill:'#e9eef8','font-weight':700,'font-size':13},arch,'Driver node');
+  el('text',{x:180,y:487,'text-anchor':'middle',fill:'#9fb1cf','font-size':11},arch,'edge node or your laptop (client mode)');
+
+  // YARN
+  const yg=el('g',{},arch);A.yarn=yg;
+  el('text',{x:600,y:32,'text-anchor':'middle',fill:'#f5c242','font-family':'Manrope','font-weight':800,'font-size':15,'letter-spacing':'1'},yg,'YARN · ResourceManager');
+  el('text',{x:600,y:50,'text-anchor':'middle',fill:'#9fb1cf','font-size':11},yg,'cluster manager · hands out containers (CPU + RAM)');
+  isoBox(yg,600,112,0,0,110,110,8);
+  const yb=isoBox(yg,600,112,22,22,66,66,48,8,{top:'#f5c242',left:'#c48f16',right:'#9a6e0c',stroke:'#ffe9a8'});
+  el('text',{x:33,y:30,'text-anchor':'middle',fill:'#1a1405','font-family':'Manrope','font-weight':800,'font-size':15},el('g',{transform:yb.L},yg),'YARN');
+  el('text',{x:33,y:30,'text-anchor':'middle',fill:'#1a1405','font-weight':700,'font-size':12},el('g',{transform:yb.R},yg),'RM');
+  const yt=el('g',{transform:yb.T},yg);
+  el('circle',{cx:33,cy:33,r:16,fill:'none',stroke:'#7a5609','stroke-width':2},yt);
+  el('path',{d:'M19,27 Q33,38 47,27 M19,39 Q33,28 47,39',fill:'none',stroke:'#7a5609','stroke-width':1.6},yt);
+
+  // DAG panel
+  const dg=el('g',{},arch);
+  el('rect',{x:360,y:448,width:470,height:172,rx:14,fill:'#0d1a33',stroke:'#2a4170'},dg);
+  el('text',{x:378,y:472,fill:'#f5c242','font-weight':700,'font-size':12,'letter-spacing':'1.2'},dg,'DAG · JOB 0');
+  el('text',{x:812,y:472,fill:'#9fb1cf','font-size':11,'text-anchor':'end'},dg,'built by the DAG scheduler when .show() runs');
+  A.s1=el('rect',{x:376,y:484,width:210,height:122,rx:10,fill:'#101f3f',stroke:'#2a4170',class:'dagst'},dg);
+  A.s2=el('rect',{x:632,y:484,width:182,height:122,rx:10,fill:'#101f3f',stroke:'#2a4170',class:'dagst'},dg);
+  el('text',{x:390,y:502,fill:'#9fb1cf','font-size':10.5,'font-weight':700},dg,'STAGE 1 · 12 tasks');
+  el('text',{x:646,y:502,fill:'#9fb1cf','font-size':10.5,'font-weight':700},dg,'STAGE 2 · 3 tasks');
+  ['Scan parquet (city, amount)','Filter amount > 1000','Partial sum by city'].forEach((t,i)=>{el('rect',{x:390,y:512+i*30,width:182,height:22,rx:11,fill:'#162c58',stroke:'#3a5486'},dg);el('text',{x:481,y:527+i*30,'text-anchor':'middle',fill:'#e9eef8','font-size':10.5},dg,t);if(i<2)el('path',{d:`M481,${534+i*30} v8`,stroke:'#5c77a8'},dg);});
+  ['Final sum by city','Send rows to driver'].forEach((t,i)=>{el('rect',{x:646,y:522+i*40,width:154,height:24,rx:12,fill:'#162c58',stroke:'#3a5486'},dg);el('text',{x:723,y:538+i*40,'text-anchor':'middle',fill:'#e9eef8','font-size':10.5},dg,t);if(!i)el('path',{d:'M723,546 v16',stroke:'#5c77a8'},dg);});
+  el('path',{d:'M588,545 H628',stroke:'#f5c242','stroke-width':2,'marker-end':''},dg);
+  el('path',{d:'M622,540 L630,545 L622,550',fill:'none',stroke:'#f5c242','stroke-width':2},dg);
+  el('text',{x:609,y:536,'text-anchor':'middle',fill:'#f5c242','font-size':9.5,'font-weight':700},dg,'shuffle');
+
+  // console
+  const cg=el('g',{},arch);
+  el('rect',{x:30,y:508,width:300,height:112,rx:12,fill:'#060d1b',stroke:'#2a4170'},cg);
+  el('text',{x:46,y:530,fill:'#9fb1cf','font-size':10.5,'font-weight':700,'letter-spacing':'1.2'},cg,'SPARK UI · LIVE');
+  A.cons=['Executors','Stage 1 tasks','Shuffle','Stage 2 tasks'].map((t,i)=>{el('text',{x:46,y:553+i*18,fill:'#9fb1cf','font-size':12,'font-family':'JetBrains Mono'},cg,t);return el('text',{x:314,y:553+i*18,fill:'#e9eef8','font-size':12,'font-family':'JetBrains Mono','text-anchor':'end'},cg,'—');});
+
+  // WORKERS + EXECUTORS
+  A.wn=[];A.ex=[];A.slots=[];A.cache=[];A.etxt=[];
+  OY.forEach((oy,i)=>{
+    const w=el('g',{class:'wnode'},arch);A.wn.push(w);
+    const plat=isoBox(w,870,oy,0,0,80,80,8);
+    const rack=isoBox(w,870,oy,17,17,46,46,76,8);
+    const lf=el('g',{transform:rack.L},w);const rf=el('g',{transform:rack.R},w);
+    for(let k=0;k<5;k++){el('rect',{x:5,y:7+k*13,width:36,height:8,rx:1.5,fill:'#081429',stroke:'rgba(245,194,66,.25)'},lf);
+      el('circle',{cx:35,cy:11+k*13,r:1.8,fill:k%2?'#4fd6b2':'#f5c242',class:'led',style:`animation-delay:${(k*.3+i*.2).toFixed(1)}s`},lf);
+      el('rect',{x:5,y:7+k*13,width:36,height:8,rx:1.5,fill:'#081429',stroke:'rgba(245,194,66,.18)'},rf);}
+    el('text',{x:870,y:oy+102,'text-anchor':'middle',fill:'#e9eef8','font-size':12,'font-weight':700},w,`Worker node ${i+1}`);
+    el('text',{x:870,y:oy+117,'text-anchor':'middle',fill:'#9fb1cf','font-size':10.5},w,'YARN NodeManager');
+    // executor card
+    const e=el('g',{class:'exec off'},arch);A.ex.push(e);
+    el('rect',{x:965,y:oy-62,width:220,height:134,rx:12,fill:'#0d1a33',stroke:'#2a4170',class:'ecard'},e);
+    el('text',{x:979,y:oy-41,fill:'#4fd6b2','font-weight':800,'font-size':12,'letter-spacing':'1'},e,`EXECUTOR ${i+1}`);
+    A.etxt.push(el('text',{x:1172,y:oy-41,fill:'#9fb1cf','font-size':10.5,'text-anchor':'end'},e,'JVM · 3 cores · 8 GB'));
+    A.slots.push([0,1,2].map(s=>{const sg=el('g',{class:'slot'},e);const x=979+s*66;
+      el('rect',{x,y:oy-30,width:60,height:36,rx:7,fill:'#101f3f',stroke:'#2a4170',class:'sb'},sg);
+      el('rect',{x:x+1,y:oy-29,width:58,height:34,rx:6,fill:'#f5c24233',class:'pg'},sg);
+      sg.t=el('text',{x:x+30,y:oy-8,'text-anchor':'middle',fill:'#9fb1cf','font-size':11,'font-family':'JetBrains Mono'},sg,`core ${s+1}`);
+      return sg;}));
+    el('text',{x:979,y:oy+24,fill:'#9fb1cf','font-size':10.5},e,'Memory · cache');
+    el('rect',{x:979,y:oy+30,width:192,height:7,rx:3.5,fill:'#101f3f'},e);
+    A.cache.push(el('rect',{x:979,y:oy+30,width:30,height:7,rx:3.5,fill:'#5ea6ff'},e));
+    el('text',{x:979,y:oy+56,fill:'#6f84a8','font-size':10},e,'+ Python worker if you use Python UDFs');
+  });
+  A.layer=el('g',{},arch);
+})();
+
+const CODE=[
+ '<span class="k">from</span> pyspark.sql <span class="k">import</span> SparkSession, functions <span class="k">as</span> F',
+ 'spark = SparkSession.builder.appName(<span class="s">"shopsphere-revenue"</span>).getOrCreate()',
+ 'orders = spark.read.parquet(<span class="s">"s3://shopsphere/orders/"</span>)',
+ 'big = orders.filter(F.col(<span class="s">"amount"</span>) > <span class="f">1000</span>)',
+ 'by_city = big.groupBy(<span class="s">"city"</span>).agg(F.sum(<span class="s">"amount"</span>).alias(<span class="s">"revenue"</span>))',
+ 'by_city.show()   <span class="c"># ACTION → the job runs now</span>'];
+document.getElementById('code').innerHTML=CODE.map((l,i)=>`<span class="ln" data-l="${i+1}"><i>${i+1}</i>${l}</span>`).join('');
+document.getElementById('result').textContent=
+`+---------+---------------+
+|city     |revenue        |
++---------+---------------+
+|Mumbai   |₹ 48,21,57,300 |
+|Delhi    |₹ 41,09,88,450 |
+|Bengaluru|₹ 37,64,12,900 |
++---------+---------------+`;
+
+const STEPS=[
+ {t:'spark-submit starts the driver',l:[1],dur:5200,
+  d:'You submit app.py to the cluster. The driver process starts on the driver node and begins running your Python code line by line.',
+  x:'<code>spark-submit --master yarn --num-executors 3 --executor-cores 3 --executor-memory 8g app.py</code>'},
+ {t:'Py4J opens a bridge to the JVM',l:[2],dur:5200,
+  d:'getOrCreate() starts a JVM next to Python. Your Python objects are thin wrappers: every DataFrame call travels over Py4J to the real SparkSession and SparkContext in the JVM.',
+  x:'This is why DataFrame code in PySpark runs about as fast as Scala: the heavy lifting never happens in Python.'},
+ {t:'The driver asks YARN for executors',l:[2],dur:5200,
+  d:'SparkContext registers the application with the YARN ResourceManager and asks for 3 containers, each with 3 cores and 8 GB of memory.',
+  x:'YARN is the cluster manager. It knows which machines have free CPU and memory. Spark can also run on Kubernetes or in standalone mode.'},
+ {t:'YARN launches executors on worker nodes',l:[2],dur:6000,
+  d:'The ResourceManager tells the NodeManager on each worker to start a container. Each container runs an executor JVM, which then registers back with the driver.',
+  x:'From now on, the driver talks to executors directly. YARN steps back until resources change.'},
+ {t:'Lazy plan, then an action triggers a job',l:[3,4,5,6],dur:7000,
+  d:'read, filter and groupBy only add steps to a plan. Nothing runs until show(). Then Catalyst optimizes the plan and the DAG scheduler cuts it into stages at the shuffle caused by groupBy.',
+  x:'Catalyst pushes the filter into the Parquet scan and reads only the city and amount columns, so far less data leaves storage.'},
+ {t:'Stage 1: tasks run in parallel',l:[3,4],dur:9500,
+  d:'The orders data has 12 partitions, so Stage 1 has 12 tasks. The task scheduler sends one task to each free core: 9 run at once, then the last 3 follow.',
+  x:'Each task reads its own slice, filters it and makes a partial sum per city. No data moves between machines yet.'},
+ {t:'Shuffle: rows regroup by city',l:[5],dur:6500,
+  d:'To total each city, all its partial sums must end up on the same executor. Executors write shuffle files and fetch each other\'s blocks over the network.',
+  x:'Shuffles cost disk, network and time. Filtering early and partial aggregation keep them small.'},
+ {t:'Stage 2: final totals go back to the driver',l:[5,6],dur:7500,
+  d:'Three Stage 2 tasks add up the partial sums, one city each. The small result travels back to the driver, and show() prints it.',
+  x:'Only the tiny result reaches the driver. Calling collect() on a huge DataFrame would flood driver memory, so avoid it.'},
+ {t:'If a node fails, Spark recovers',l:[],dur:8000,
+  d:'Worker node 2 goes down. The driver notices the lost executor and re-runs its tasks on the healthy executors. The lost partitions are rebuilt from lineage, the recipe recorded in the DAG.',
+  x:'YARN can also start a replacement container on another node. No one has to restart the whole job.'},
+];
+let cur=0,playing=false,tok=0,timers=[],advT=null,alive=[1,1,1],stDone=[0,0];
+const $=id=>document.getElementById(id);
+const dotsEl=$('aDots');
+STEPS.forEach((s,i)=>{const b=document.createElement('button');b.textContent=i+1;b.title=s.t;b.onclick=()=>{go(i);};dotsEl.appendChild(b);});
+function T(fn,ms){const k=tok;const id=setTimeout(()=>{if(k===tok)fn();},ms);timers.push(id);return id;}
+function L(fn,ms){const k=tok;const id=setInterval(()=>{if(k===tok)fn();},ms);timers.push(id);}
+function clearAll(){tok++;timers.forEach(i=>{clearTimeout(i);clearInterval(i);});timers=[];A.layer.innerHTML='';}
+function packet(a,b,c,o={}){
+  const k=tok;const color=o.color||'#f5c242';const dur=o.dur||900;
+  const g=el('g',{filter:'url(#archglow)'},A.layer);
+  if(o.sq)el('rect',{x:-6,y:-6,width:12,height:12,rx:2.5,fill:color},g);else el('circle',{r:o.r||5,fill:color},g);
+  if(o.label)el('text',{y:-10,'text-anchor':'middle',fill:color,'font-size':10,'font-family':'JetBrains Mono','font-weight':600},g,o.label);
+  return new Promise(res=>{const t0=performance.now();
+    (function f(t){if(!g.isConnected||k!==tok)return;let u=Math.max(0,Math.min(1,(t-t0)/dur));const e=u<.5?2*u*u:1-Math.pow(-2*u+2,2)/2;
+      const x=(1-e)*(1-e)*a[0]+2*(1-e)*e*c[0]+e*e*b[0],y=(1-e)*(1-e)*a[1]+2*(1-e)*e*c[1]+e*e*b[1];
+      g.setAttribute('transform',`translate(${x.toFixed(1)},${y.toFixed(1)})`);
+      if(u<1)requestAnimationFrame(f);else{g.remove();res();}})(t0);});
+}
+const mid=(a,b,dx=0,dy=0)=>[(a[0]+b[0])/2+dx,(a[1]+b[1])/2+dy];
+function hot(els,on=true){[].concat(els).forEach(e=>e&&e.classList.toggle('hot',on));}
+function cons(i,v){A.cons[i].textContent=v;}
+function slot(e,s,label,ms){const sg=A.slots[e][s];sg.classList.remove('run','ok');void sg.getBBox();sg.style.setProperty('--dur',ms+'ms');sg.classList.add('run');sg.t.textContent=label;sg.t.setAttribute('fill','#ffe9a8');}
+function slotDone(e,s){const sg=A.slots[e][s];sg.classList.remove('run');sg.classList.add('ok');sg.t.setAttribute('fill','#4fd6b2');}
+function resetSlots(){A.slots.forEach(r=>r.forEach((sg,s)=>{sg.classList.remove('run','ok');sg.t.textContent='core '+(s+1);sg.t.setAttribute('fill','#9fb1cf');}));}
+const CITY=['#f5c242','#5ea6ff','#4fd6b2'];
+
+function base(i){
+  hot([A.py,A.py4j,A.screen,A.yarn,...Object.values(A.jvm)],false);
+  resetSlots();
+  alive=[1,1,1];
+  A.ex.forEach((e,k)=>{e.classList.toggle('off',i<3);e.classList.remove('dead');A.etxt[k].textContent='JVM · 3 cores · 8 GB';});
+  A.wn.forEach(w=>w.classList.remove('dead'));
+  A.s1.classList.toggle('on',false);A.s2.classList.toggle('on',false);
+  A.s1.classList.toggle('ok',i>=6);A.s2.classList.toggle('ok',i>=8);
+  A.cache.forEach(c=>c.setAttribute('width',i>=5?110:30));
+  cons(0,i>=4?'3 / 3 active':i==3?'starting…':'—');
+  cons(1,i>=6?'12 / 12 ✓':'—');cons(2,i>=7?'done ✓':'—');cons(3,i>=8?'3 / 3 ✓':'—');
+  $('result').classList.toggle('show',i>=8);
+}
+const RUN=[
+ ()=>{hot([A.py,A.screen]);},
+ ()=>{hot([A.py,A.py4j,A.jvm[0],A.jvm[1]]);const f=()=>{packet([164,105],[196,105],[180,92],{dur:600,r:4}).then(()=>packet([196,112],[164,112],[180,126],{dur:600,r:4,color:'#5ea6ff'}));};f();L(f,1400);},
+ ()=>{hot([A.jvm[1],A.yarn]);const f=()=>packet(A.D,A.Y,A.ctrl.DY,{dur:1100,label:'need 3 × (3 cores, 8 GB)'});f();L(f,1800);},
+ ()=>{hot(A.yarn);cons(0,'starting…');
+   [0,1,2].forEach(k=>T(()=>packet(A.Y,A.W[k],A.ctrl.YW[k],{dur:1000,sq:1,label:'start container'}).then(()=>{A.ex[k].classList.remove('off');
+      T(()=>packet(A.E[k],[330,150],A.ctrl.DE[k],{dur:1000,color:'#4fd6b2',r:4,label:'registered'}).then(()=>{cons(0,`${[0,1,2].filter(j=>!A.ex[j].classList.contains('off')).length} / 3 active`);}),300);}),k*500));},
+ ()=>{hot([A.py,A.py4j,A.jvm[2]]);A.s1.classList.add('on');T(()=>{A.s2.classList.add('on');},1300);T(()=>{A.s1.classList.remove('on');A.s2.classList.remove('on');T(()=>{A.s1.classList.add('on');A.s2.classList.add('on');},400);},2600);
+   packet([164,105],[196,155],[178,120],{dur:800,r:4,label:'show()'});},
+ ()=>{hot(A.jvm[3]);A.s1.classList.add('on');runTasks(12,'P',[0,1,2],()=>{A.s1.classList.remove('on');A.s1.classList.add('ok');cons(1,'12 / 12 ✓');},1);
+   A.cache.forEach(c=>c.setAttribute('width',110));},
+ ()=>{A.s1.classList.add('ok');let mb=0;cons(2,'0 MB');
+   A.ex.forEach((e,k)=>A.slots[k].forEach((sg,s)=>{slot(k,s,s==0?'write':'fetch',5000);}));
+   const pairs=[[0,1],[0,2],[1,0],[1,2],[2,0],[2,1]];
+   L(()=>{const [a,b]=pairs[Math.floor(Math.random()*6)];const pa=[1185,OY[a]],pb=[1185,OY[b]];
+     packet(pa,pb,[Math.abs(a-b)==2?1236:1214,(OY[a]+OY[b])/2],{dur:900,color:CITY[b],r:4.5});mb+=37;cons(2,`${mb} MB moved`);},160);
+   T(()=>{cons(2,'done ✓');A.slots.forEach((r,k)=>r.forEach((sg,s)=>slotDone(k,s)));},5200);},
+ ()=>{A.s1.classList.add('ok');A.s2.classList.add('on');cons(2,'done ✓');
+   const names=['Mumbai','Delhi','Blr'];
+   [0,1,2].forEach(k=>T(()=>packet([330,150],A.E[k],A.ctrl.DE[k],{dur:900,sq:1,label:'R'+k}).then(()=>{slot(k,0,names[k],1600);
+     T(()=>{slotDone(k,0);stDone[1]++;cons(3,`${[0,1,2].filter(j=>A.slots[j][0].classList.contains('ok')).length} / 3`);
+       packet(A.E[k],[330,150],A.ctrl.DE[k],{dur:1000,color:CITY[k],label:'result'}).then(()=>{if([0,1,2].every(j=>A.slots[j][0].classList.contains('ok'))){A.s2.classList.remove('on');A.s2.classList.add('ok');cons(3,'3 / 3 ✓');$('result').classList.add('show');}});},1700);}),k*300));},
+ ()=>{$('result').classList.add('show');
+   T(()=>{alive=[1,0,1];A.wn[1].classList.add('dead');A.ex[1].classList.add('dead');A.etxt[1].textContent='✕ LOST';A.etxt[1].setAttribute('fill','#ff6b6b');cons(0,'2 / 3 active');},800);
+   T(()=>{hot(A.jvm[2]);cons(1,'re-running 2 lost');
+     packet(A.D,A.Y,A.ctrl.DY,{dur:1000,label:'replace executor 2'});
+     [[0,'P4'],[2,'P5']].forEach(([k,p],j)=>T(()=>packet([330,150],A.E[k],A.ctrl.DE[k],{dur:900,sq:1,label:'retry '+p}).then(()=>{slot(k,j?1:0,p,1800);T(()=>{slotDone(k,j?1:0);if(j)cons(1,'12 / 12 ✓ recovered');},1900);}),j*400));},2200);
+   T(()=>{A.etxt[1].setAttribute('fill','#9fb1cf');},7900);},
+];
+function runTasks(n,pre,ex,onDone,waveCount){
+  let next=0,done=0;const k0=tok;
+  function feed(e,s){if(next>=n)return;const id=next++;
+    packet([330,150],A.E[e],A.ctrl.DE[e],{dur:800,sq:1,color:'#f5c242'}).then(()=>{const ms=1500+Math.random()*900;slot(e,s,pre+id,ms);
+      T(()=>{slotDone(e,s);done++;cons(1,`${done} / ${n}`);if(done===n){onDone&&onDone();}else feed(e,s);},ms+80);});}
+  cons(1,`0 / ${n}`);
+  ex.forEach((e,ei)=>[0,1,2].forEach(s=>T(()=>feed(e,s),(ei*3+s)*140)));
+}
+function render(){
+  const s=STEPS[cur];$('aN').textContent=`Step ${cur+1} of ${STEPS.length}`;$('aT').textContent=s.t;$('aD').textContent=s.d;$('aX').innerHTML=s.x;
+  document.querySelectorAll('#code .ln').forEach(n=>n.classList.toggle('hl',s.l.includes(+n.dataset.l)));
+  [...dotsEl.children].forEach((b,i)=>{b.classList.toggle('on',i===cur);b.classList.toggle('done',i<cur);});
+}
+function go(i,fromAuto){
+  clearAll();clearTimeout(advT);cur=(i+STEPS.length)%STEPS.length;render();base(cur);RUN[cur]();
+  if(playing)advT=setTimeout(()=>go(cur+1,true),STEPS[cur].dur+(cur===STEPS.length-1?1500:0));
+}
+function setPlay(p){playing=p;$('aPlay').textContent=p?'❚❚ Pause':'▶ Play';clearTimeout(advT);if(p)advT=setTimeout(()=>go(cur+1,true),STEPS[cur].dur);}
+$('aPlay').onclick=()=>setPlay(!playing);
+$('aPrev').onclick=()=>{go(cur-1);};
+$('aNext').onclick=()=>{go(cur+1);};
+render();base(0);RUN[0]();
+
+/* ---------- SHUFFLE VIZ ---------- */
+const sv=document.getElementById('shuf');defs(sv);
+let shTok=0;
+function tween(e,to,dur){const k=shTok;const from={};for(const a in to)from[a]=parseFloat(e.getAttribute(a));
+  return new Promise(r=>{const t0=performance.now();(function f(t){if(k!==shTok)return;const u=Math.max(0,Math.min(1,(t-t0)/dur));const q=u<.5?4*u*u*u:1-Math.pow(-2*u+2,3)/2;
+    for(const a in to)e.setAttribute(a,from[a]+(to[a]-from[a])*q);if(u<1)requestAnimationFrame(f);else r();})(t0);});}
+const sleep=ms=>{const k=shTok;return new Promise((r,j)=>setTimeout(()=>k===shTok?r():j('x'),ms));};
+const NAMES=['Mumbai','Delhi','Bengaluru'];
+async function shuffleRun(){
+  shTok++;sv.innerHTML='';defs(sv);
+  const ph=$('shPh'),tx=$('shTx');
+  const H=(x,y,t,c='#9fb1cf',w=700,sz=12)=>el('text',{x,y,fill:c,'font-size':sz,'font-weight':w,'letter-spacing':'1.2'},sv,t);
+  H(40,40,'STAGE 1 · NARROW: each task works on its own partition','#f5c242');
+  H(640,40,'SHUFFLE','#f5c242');H(760,40,'STAGE 2 · ONE CITY PER TASK','#f5c242');
+  el('line',{x1:625,y1:55,x2:625,y2:390,stroke:'#2a4170','stroke-dasharray':'4 6'},sv);
+  el('line',{x1:735,y1:55,x2:735,y2:390,stroke:'#2a4170','stroke-dasharray':'4 6'},sv);
+  const dots=[];
+  for(let p=0;p<6;p++){const x=40+p*96;el('rect',{x,y:65,width:80,height:270,rx:10,fill:'#0d1a33',stroke:'#2a4170'},sv);
+    el('text',{x:x+40,y:356,'text-anchor':'middle',fill:'#9fb1cf','font-size':12,'font-family':'JetBrains Mono'},sv,`P${p} · task ${p}`);
+    for(let r=0;r<7;r++)for(let c=0;c<2;c++){const city=Math.floor(Math.random()*3),small=Math.random()<.35;
+      const d=el('circle',{cx:x+24+c*32,cy:90+r*35,r:0,fill:CITY[city],opacity:1},sv);dots.push({d,city,small});}}
+  const bk=[0,1,2].map(k=>{const x=760+k*110;el('rect',{x,y:65,width:96,height:270,rx:10,fill:'#0d1a33',stroke:'#2a4170'},sv);
+    el('text',{x:x+48,y:356,'text-anchor':'middle',fill:CITY[k],'font-size':12,'font-weight':700},sv,NAMES[k]);
+    el('text',{x:x+48,y:374,'text-anchor':'middle',fill:'#6f84a8','font-size':11},sv,`executor ${k+1}`);return {x,n:0};});
+  try{
+    ph.textContent='Read';tx.textContent='Each of the 6 tasks reads its own partition of orders. Colours are cities.';
+    dots.forEach((o,i)=>setTimeout(()=>tween(o.d,{r:9},400),i*12));await sleep(1800);
+    ph.textContent='Filter';tx.textContent='filter(amount > 1000) runs inside each partition. No data leaves the machine, so this is a narrow transformation.';
+    dots.filter(o=>o.small).forEach(o=>{tween(o.d,{r:4,opacity:.12},700);});await sleep(1800);
+    ph.textContent='Shuffle';tx.textContent='groupBy("city") needs every Mumbai row in one place. Rows cross the network to the executor that owns their city. This is the stage boundary.';
+    const keep=dots.filter(o=>!o.small);
+    keep.forEach((o,i)=>{const b=bk[o.city];const n=b.n++;const tx2=b.x+18+(n%4)*20,ty=88+Math.floor(n/4)*21;
+      setTimeout(()=>tween(o.d,{cx:tx2,cy:Math.min(ty,320),r:7},1100),i*25);});
+    dots.filter(o=>o.small).forEach(o=>tween(o.d,{opacity:0},600));
+    await sleep(1100+keep.length*25+1400);
+    ph.textContent='Aggregate';tx.textContent='Stage 2 tasks each sum one city. The result is tiny and goes back to the driver.';
+    const mx=Math.max(...bk.map(b=>b.n));
+    bk.forEach((b,k)=>{const h=Math.max(30,b.n/mx*200);
+      keep.filter(o=>o.city===k).forEach(o=>tween(o.d,{cx:b.x+48,cy:320,r:2,opacity:0},800));
+      const bar=el('rect',{x:b.x+18,y:330,width:60,height:0,rx:6,fill:CITY[k]},sv);
+      setTimeout(()=>{tween(bar,{y:330-h,height:h},900);const t=el('text',{x:b.x+48,y:322-h,'text-anchor':'middle',fill:'#e9eef8','font-size':13,'font-weight':700,opacity:0},sv,`${b.n} orders`);setTimeout(()=>tween(t,{opacity:1},400),700);},500);});
+    await sleep(5200);
+    if(shVisible)shuffleRun();
+  }catch(e){}
+}
+let shVisible=false,shStarted=false;
+$('shRe').onclick=()=>shuffleRun();
+
+/* ---------- RACE ---------- */
+const SIZES=[1,10,100,1000,10000];const SL=['1 GB','10 GB','100 GB','1 TB','10 TB'];
+const pCores=$('pCores');for(let i=0;i<8;i++)pCores.appendChild(document.createElement('span'));
+const sNodes=$('sNodes');for(let i=0;i<10;i++){const d=document.createElement('div');for(let j=0;j<4;j++)d.appendChild(document.createElement('span'));sNodes.appendChild(d);}
+$('sz').oninput=()=>{$('szL').textContent=SL[$('sz').value];resetRace();};
+let raceId=0;
+function fmt(s){if(s<90)return Math.round(s)+' s';if(s<5400)return Math.round(s/60)+' min';return (s/3600).toFixed(1)+' h';}
+function resetRace(){raceId++;['lp','ls'].forEach(i=>$(i).classList.remove('fail','win'));
+  ['pBar','sBar','sPartBar'].forEach(b=>$(b).firstElementChild.style.width='0');$('pRamBar').firstElementChild.style.width='0';$('pRamBar').classList.remove('over');
+  $('pRam').textContent='0 / 16 GB';$('pPct').textContent='0%';$('sPct').textContent='0%';
+  const gb=SIZES[$('sz').value];$('sPart').textContent=`0 / ${Math.ceil(gb*1024/128).toLocaleString()}`;$('sCpu').textContent='0 of 40';
+  [...pCores.children].forEach(c=>c.classList.remove('on'));sNodes.querySelectorAll('span').forEach(c=>c.classList.remove('on'));
+  $('pSt').className='status';$('pSt').textContent='Ready.';$('sSt').className='status';$('sSt').textContent='Ready.';}
+function runRace(){
+  resetRace();const id=raceId;const gb=SIZES[$('sz').value];
+  const need=gb*5;const fits=need<=16;
+  const pT=gb*25;const sT=30+gb*0.9;
+  const parts=Math.ceil(gb*1024/128);
+  const maxT=Math.max(fits?pT:pT*0.3,sT);const SCALE=7000/Math.max(pT>sT&&fits?pT:sT, sT);
+  const failAt=fits?2:16/need;
+  const wall=7000;
+  const pDur=fits?Math.min(wall,pT/Math.max(pT,sT)*wall):wall;
+  const sDur=sT/(fits?Math.max(pT,sT):sT)*wall;
+  pCores.children[0].classList.add('on');$('pCpu').textContent='1 of 8';
+  sNodes.querySelectorAll('span').forEach(c=>c.classList.add('on'));$('sCpu').textContent='40 of 40';
+  $('pSt').textContent='Loading parquet into memory…';$('sSt').textContent='Starting executors, planning…';
+  const t0=performance.now();let pDone=false,sDone=false;
+  (function f(t){if(id!==raceId)return;const el_=t-t0;
+    if(!pDone){let u=Math.min(1,el_/(fits?pDur:wall*0.55));
+      if(!fits){const ram=Math.min(16,need*u*1.0);$('pRamBar').firstElementChild.style.width=Math.min(100,ram/16*100)+'%';$('pRam').textContent=`${ram.toFixed(1)} / 16 GB`;
+        $('pBar').firstElementChild.style.width=(u*failAt*40)+'%';$('pPct').textContent=Math.round(u*failAt*40)+'%';
+        if(ram>=16){pDone=true;$('pRamBar').classList.add('over');$('pRam').textContent=`needs ~${need>=1000?(need/1000).toFixed(0)+' TB':need+' GB'} / 16 GB`;
+          $('lp').classList.add('fail');$('pSt').className='status err';
+          $('pSt').textContent=gb>=1000?'💥 Kernel died. Out of memory on 16 GB laptop.':`MemoryError: Unable to allocate ${(need*0.93).toFixed(1)} GiB for an array`;
+          [...pCores.children].forEach(c=>c.classList.remove('on'));}}
+      else{const ram=Math.min(need,need*Math.min(1,u*2.5));$('pRamBar').firstElementChild.style.width=(ram/16*100)+'%';$('pRam').textContent=`${ram.toFixed(1)} / 16 GB`;
+        $('pBar').firstElementChild.style.width=(u*100)+'%';$('pPct').textContent=Math.round(u*100)+'%';
+        if(u>.35)$('pSt').textContent='groupby on 1 core…';
+        if(u>=1){pDone=true;$('pSt').className='status ok';$('pSt').textContent=`✓ Done in ~${fmt(pT)}`;[...pCores.children].forEach(c=>c.classList.remove('on'));}}}
+    if(!sDone){const u=Math.min(1,el_/sDur);const w=Math.max(0,(u-30/sT)/(1-30/sT));
+      $('sBar').firstElementChild.style.width=(u*100)+'%';$('sPct').textContent=Math.round(u*100)+'%';
+      const pd=Math.floor(parts*w);$('sPart').textContent=`${pd.toLocaleString()} / ${parts.toLocaleString()}`;$('sPartBar').firstElementChild.style.width=(w*100)+'%';
+      if(w>0)$('sSt').textContent=`Running ${Math.min(40,parts)} tasks at a time…`;
+      if(u>=1){sDone=true;$('sSt').className='status ok';$('sSt').textContent=`✓ Done in ~${fmt(sT)}`;sNodes.querySelectorAll('span').forEach(c=>c.classList.remove('on'));$('sCpu').textContent='0 of 40';}}
+    if(pDone&&sDone){const pw=fits&&pT<sT;$(pw?'lp':'ls').classList.add('win');if(pw)$('sSt').textContent+=' · startup overhead dominates on small data';return;}
+    requestAnimationFrame(f);})(t0);
+}
+$('runRace').onclick=runRace;resetRace();
+
+/* ---------- DATA ENGINEERING PIPELINE ---------- */
+const de=document.getElementById('de-svg');defs(de);
+const DE={};
+(function(){
+  const SRC=['POS · 1,200 stores','Web clickstream','Mobile app events','Inventory · ERP','CRM & loyalty'];
+  DE.src=SRC.map((t,i)=>{const y=40+i*82;el('rect',{x:20,y,width:180,height:54,rx:12,fill:'#0d1a33',stroke:'#2a4170'},de);
+    el('circle',{cx:42,cy:y+27,r:6,fill:'#9fb1cf'},de);el('text',{x:56,y:y+32,fill:'#e9eef8','font-size':13,'font-weight':600},de,t);return [200,y+27];});
+  const LAY=[{x:265,c:'#d08a4c',t:'BRONZE',s:'raw, as landed',b:['Ingest every source','Append only, keep history','spark.read · readStream']},
+             {x:525,c:'#d6deec',t:'SILVER',s:'clean & validated',b:['Fix types and formats','Dedupe, check quality','Join customers, products']},
+             {x:785,c:'#f5c242',t:'GOLD',s:'business-ready',b:['Daily sales by store','Customer feature tables','Trusted KPIs']}];
+  DE.lay=LAY.map(L=>{const g=el('g',{},de);
+    el('rect',{x:L.x,y:30,width:200,height:350,rx:16,fill:'#0d1a33',stroke:L.c,'stroke-opacity':.7},g);
+    const ib=isoBox(g,L.x+100,48,0,0,34,34,10,0,{top:L.c,left:'#1a2c52',right:'#0f1f3f',stroke:L.c});
+    el('text',{x:L.x+100,y:112,'text-anchor':'middle',fill:L.c,'font-family':'Manrope','font-weight':800,'font-size':17,'letter-spacing':'2'},g,L.t);
+    el('text',{x:L.x+100,y:130,'text-anchor':'middle',fill:'#9fb1cf','font-size':12},g,L.s);
+    L.b.forEach((b,i)=>el('text',{x:L.x+18,y:158+i*20,fill:'#c3d0e6','font-size':12},g,'• '+b));
+    el('rect',{x:L.x+14,y:228,width:172,height:138,rx:10,fill:'#081429',stroke:'#1f3358'},g);
+    el('text',{x:L.x+100,y:246,'text-anchor':'middle',fill:'#6f84a8','font-size':10,'letter-spacing':'1.2'},g,'PYSPARK JOB');
+    return L;});
+  el('text',{x:232,y:22,'text-anchor':'middle',fill:'#9fb1cf','font-size':11,'font-weight':700,'letter-spacing':'1.2'},de,'INGEST');
+  const q=el('g',{},de);el('rect',{x:545,y:405,width:160,height:56,rx:12,fill:'#2a1220',stroke:'#ff6b6b'},q);
+  el('text',{x:625,y:428,'text-anchor':'middle',fill:'#ff6b6b','font-size':12,'font-weight':700},q,'QUARANTINE');
+  DE.qt=el('text',{x:625,y:447,'text-anchor':'middle',fill:'#ffb3a8','font-size':11,'font-family':'JetBrains Mono'},q,'0 bad rows');
+  const CON=[['ML · demand forecast','#4fd6b2'],['ML · churn & recs','#4fd6b2'],['BI dashboards','#5ea6ff'],['Analysts · Spark SQL','#5ea6ff']];
+  DE.con=CON.map(([t,c],i)=>{const y=50+i*86;el('rect',{x:1035,y,width:150,height:60,rx:12,fill:'#0d1a33',stroke:c,'stroke-opacity':.8},de);
+    el('text',{x:1110,y:y+28,'text-anchor':'middle',fill:'#e9eef8','font-size':12.5,'font-weight':600},de,t.split(' · ')[0]);
+    el('text',{x:1110,y:y+45,'text-anchor':'middle',fill:c,'font-size':11},de,t.split(' · ')[1]||'');return [1035,y+30];});
+  DE.layer=el('g',{},de);DE.bad=0;
+})();
+function moveAlong(g,ptsA,speed,k){return new Promise(r=>{let i=0;
+  function seg(){if(k!==deTok||!g.isConnected)return;if(i>=ptsA.length-1){r();return;}const a=ptsA[i],b=ptsA[i+1];const d=Math.hypot(b[0]-a[0],b[1]-a[1]);const dur=d/speed*1000;const t0=performance.now();
+    (function f(t){if(k!==deTok)return;const u=Math.min(1,(t-t0)/dur);g.setAttribute('transform',`translate(${a[0]+(b[0]-a[0])*u},${a[1]+(b[1]-a[1])*u})`);if(u<1)requestAnimationFrame(f);else{i++;if(a.cb)a.cb();seg();}})(t0);}
+  seg();});}
+let deTok=0,deTimer=null;
+function deSpawn(){const k=deTok;const si=Math.floor(Math.random()*5);const bad=Math.random()<.18;const y=268+Math.random()*86;
+  const g=el('g',{},DE.layer);const c=el('circle',{r:6,fill:'#9fb1cf',filter:'url(#de-svgglow)'},g);
+  const ci=Math.floor(Math.random()*4);const p0=DE.src[si];
+  const path=[p0,[265,y],[465,y],[525,y],[625,y]];
+  path[2].cb=()=>{};path[3].cb=()=>{};
+  moveAlong(g,path,190,k).then(()=>{if(k!==deTok)return;
+    if(bad){c.setAttribute('fill','#ff6b6b');moveAlong(g,[[625,y],[625,430]],160,k).then(()=>{g.remove();DE.bad++;DE.qt.textContent=`${DE.bad} bad rows`;});}
+    else{c.setAttribute('fill','#d6deec');moveAlong(g,[[625,y],[725,y],[785,y],[985,y]],190,k).then(()=>{c.setAttribute('fill','#f5c242');c.setAttribute('r',6);
+      moveAlong(g,[[985,y],DE.con[ci]],190,k).then(()=>g.remove());});}});
+}
+function deStart(){if(deTimer)return;deTok++;deTimer=setInterval(deSpawn,RM?900:260);}
+function deStop(){clearInterval(deTimer);deTimer=null;deTok++;DE.layer.innerHTML='';}
+
+/* ---------- OBSERVERS ---------- */
+const io=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)e.target.classList.add('in');}),{threshold:.12});
+document.querySelectorAll('.reveal').forEach(r=>io.observe(r));
+let archStarted=false;
+new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting&&!archStarted){archStarted=true;setPlay(true);}}),{threshold:.35}).observe($('archStage'));
+new IntersectionObserver(es=>es.forEach(e=>{shVisible=e.isIntersecting;if(shVisible&&!shStarted){shStarted=true;shuffleRun();}}),{threshold:.3}).observe(sv);
+new IntersectionObserver(es=>es.forEach(e=>{e.isIntersecting?deStart():deStop();}),{threshold:.15}).observe(de);
+let raced=false;new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting&&!raced){raced=true;setTimeout(runRace,600);}}),{threshold:.4}).observe($('lp'));
+const navA=[...document.querySelectorAll('nav a')];
+document.querySelectorAll('section[id]').forEach(s=>new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting)navA.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+s.id));}),{rootMargin:'-45% 0px -50% 0px'}).observe(s));
+</script>
+</body>
+</html>
